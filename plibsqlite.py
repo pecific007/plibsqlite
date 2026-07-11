@@ -74,6 +74,10 @@ class Database:
     def create_table(self, table_name: str, columns: list = [], **kwargs: Any) -> Self:
         """This method will create a table in the database"""
         table = Table(table_name, kwargs)
+        if columns:
+            table = Table(
+                table_name, {c.split(" ")[0]: c.split(" ")[1] for c in columns}
+            )
         stmt = []
         stmt.append(f"CREATE TABLE IF NOT EXISTS {table_name}(")
         for f in columns:
