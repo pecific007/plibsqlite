@@ -1,47 +1,45 @@
+import logging
 import sqlite3
+from dataclasses import dataclass
 from typing import Any, Self
 
-#############################################################
-"|%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%|"
+# -----------------------------------------------------------#
+"|                                                         |"
 "|  THIS MODULE PROVIDES BASIC C.U.R.D. FUNCTIONALITIES    |"
-"|%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%|"
-#############################################################
+"|                                                         |"
+# -----------------------------------------------------------#
+
+logger = logging.getLogger(__name__)
 
 
+@dataclass
 class Table:
     name: str
     fields: dict
 
-    def __init__(self, name: str, fields: dict) -> None:
-        self.name = name
-        self.fields = fields
-
 
 class Database:
-    stmt: str  # The statement
-    params: list[Any]  # Parameters
-    tables: dict[str, Table]  # The names of tables
-    database_name: str  # The name of the database
-    con: sqlite3.Connection  # Connection with the database
-
     def __init__(self, database_name, **kwargs) -> None:
-        self.database_name = database_name
+        self._database_name = database_name
         self.tables = {}
-        self.stmt = ""
-        self.params = []
-        self.con = self.connect(**kwargs)
+        self.stmt: str = ""
+        self.params: list[Any] = []
+        self._con = self.connect(**kwargs)
         self.sync()
 
     def __del__(self) -> None:
+        logger.info(self._database_name, "disconnected")
         self.disconnect()
 
     def connect(self, **kwargs) -> sqlite3.Connection:
         """This method is used to connect to the database"""
-        return sqlite3.connect(self.database_name, **kwargs)
+        logger.info("Connected to database:", self._database_name)
+        return sqlite3.connect(self._database_name, **kwargs)
 
     def disconnect(self) -> None:
         """This method is used to disconnect from the database"""
-        self.con.close()
+        logger.info("Disconnected from database:", self._database_name)
+        self._con.close()
 
     def sync(self) -> None:
         """Sync with database. This will add all the pre-existing tables to the self.tables,
@@ -112,15 +110,15 @@ class Database:
         if len(stmt) > 0:
             self.stmt = ""
             self.params = []
-            print("Executing: ", stmt, params)
-            return self.con.execute(stmt, params)
+            logger.debug("Executing: ", stmt, params)
+            return self._con.execute(stmt, params)
         stmt = self.stmt
         params = self.params
         self.stmt = ""
         self.params = []
-        print("Executing: ", stmt, params)
-        cursor = self.con.execute(stmt, params)
-        self.con.commit()
+        logger.debug("Executing: ", stmt, params)
+        cursor = self._con.execute(stmt, params)
+        self._con.commit()
         return cursor
 
     def insert(self, table_name: str, **kwargs: Any) -> Self:
@@ -296,7 +294,7 @@ class Database:
         return
 
 
-class data_type:
+class DataType:
     INTEGER = "INTEGER"
     REAL = "REAL"
     FLOAT = "REAL"

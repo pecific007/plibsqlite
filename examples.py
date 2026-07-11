@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-from plibsqlite import Database, col, data_type
+from plibsqlite import Database, col, DataType
 
 
 def add_newline(func):
@@ -33,9 +33,9 @@ def example__create_table(name: str) -> None:
     db.create_table(
         name,
         columns=[
-            col("id", data_type.INTEGER, pk=True),
-            col("name", data_type.TEXT, null=False),
-            col("desc", data_type.TEXT, null=False),
+            col("id", DataType.INTEGER, pk=True),
+            col("name", DataType.TEXT, null=False),
+            col("desc", DataType.TEXT, null=False),
         ],
     )
     return
@@ -87,6 +87,16 @@ def example__select_with_where_condition(name: str) -> None:
     # Selecting from table with WHERE condition
     print("Selecting with WHERE condition")
     table_data = db.select("*", name).where("=", vals={"name": "Table"}).exec()
+    print("Table data:")
+    print_select_statements(table_data)
+    return
+
+
+@add_newline
+def example__select_with_where_like_condition(name: str) -> None:
+    # Selecting from table with WHERE condition
+    print("Selecting with WHERE condition")
+    table_data = db.select("*", name).where("LIKE", vals={"DESC": "%O%"}).exec()
     print("Table data:")
     print_select_statements(table_data)
     return
@@ -177,7 +187,6 @@ def example__drop_table(name: str) -> None:
 
 
 if __name__ == "__main__":
-    get_schema()
     example__create_table("first")
     example__insert_values("first")
     example__select_values("first")
@@ -191,5 +200,6 @@ if __name__ == "__main__":
     example__join_tables("first", "second")
     example__update_table("second")
     example__delete_from_table("second")
+    get_schema()
     example__drop_table("second")
     example__drop_table("first")
