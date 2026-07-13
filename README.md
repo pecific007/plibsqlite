@@ -1,36 +1,45 @@
 # Plibsqlite
 
-- Plibsqlite is a wrapper of a subset of python's sqlite3 library.
-- This can perform basic C.U.R.D with some convenient functions.
+- Plibsqlite is a simple [ORM](https://en.wikipedia.org/wiki/Object%E2%80%93relational_mapping) (Object Relational Mapping) API that is based on python's sqlite3 library
+- This can perform basic C.U.R.D with some convenient API.
 - It is possible to make some advance statements.
 - I made this to use this on my small scale projects.
-- It can complete CS50's SQLite problemsets.
+- A lot of it's design is inspired by [Django](https://github.com/django/django)'s ORM.
 
 ## Example
 
-Here is a quick example of how to use this library. The usage of all the functions is shown in the [`examples.py`](./examples.py)
-
 ``` python
-from plibsqlite import Database, col, data_type
+from plibsqlite import Database, table, C
 
+# Connect to the database
 db = Database("database.db")
-db.create_table("users", columns = [
-    col("id", data_type.INTEGER, pk=True, null=False),
-    col("username", data_type.TEXT, null=False),
-    col("is_active", data_type.BOOL, null=False),
-])
-db.insert("users", username="first", is_active=True).exec()
-db.insert("users", username="second", is_active=False).exec()
-users = db.select("*", "users").where("=", {"is_active": True}).exec()
-print(users.fetchall())
+table.use(db)
+
+# Define the table
+class User(table):
+    id = table.Int(pk=True)
+    username = table.Text(null=False, unique=True)
+    password = table.Text(null=False)
+    is_active = table.Bool()
+
+# Create the table
+User.create()
+
+# Insert values into the table
+User.query().insert(username="First", password="FirstPassword", is_active=True).exec()
+User.query().insert(username="Second", password="SecondPassword", is_active=False).exec()
+
+# Select values from table
+table_data = User.query().select("*").where(C("is_active", "=", True)).exec().fetchall()
+
+print(table_data)
+
+# Drop the table
+User.destroy()
 ```
+
 > Output:
 > ```
-> Executing:  SELECT  name FROM "sqlite_master" WHERE type = ? ['table']
-> Executing:  PRAGMA table_info('sqlite_sequence') []
-> Executing:  CREATE TABLE IF NOT EXISTS users( id INTEGER PRIMARY KEY NOT NULL , username TEXT  NOT NULL , is_active BOOLEAN  NOT NULL ) []
-> Executing:  INSERT INTO "users" ( "username" , "is_active" ) VALUES ( ? , ? ) ['first', True]
-> Executing:  INSERT INTO "users" ( "username" , "is_active" ) VALUES ( ? , ? ) ['second', False]
-> Executing:  SELECT  * FROM "users" WHERE is_active = ? [True]
-> [(1, 'first', 1)]
+> [(1, 'First', 'FirstPassword', 1)]
 > ```
+

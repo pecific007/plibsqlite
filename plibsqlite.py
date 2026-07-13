@@ -1,311 +1,351 @@
 import sqlite3
-from typing import Any, Self
+import logging
+from typing import Self, Any
 
-#############################################################
-"|%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%|"
-"|  THIS MODULE PROVIDES BASIC C.U.R.D. FUNCTIONALITIES    |"
-"|%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%|"
-#############################################################
+"""
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃       ┏┓┓•┓    ┓•          ┃
+┃       ┣┛┃┃┣┓┏┏┓┃┃╋┏┓       ┃
+┃       ┃ ┗┗┗┛┛┗┫┗┗┗┗        ┃
+┃               ┗            ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+"""
+
+"""Copyright 2026 Pecific007 <pecific2007@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."""
 
 
-class Table:
-    name: str
-    fields: dict
-
-    def __init__(self, name: str, fields: dict) -> None:
-        self.name = name
-        self.fields = fields
+logger = logging.getLogger(__name__)
 
 
 class Database:
-    stmt: str  # The statement
-    params: list[Any]  # Parameters
-    tables: dict[str, Table]  # The names of tables
-    database_name: str  # The name of the database
-    con: sqlite3.Connection  # Connection with the database
+    """This class handles connection with database"""
 
-    def __init__(self, database_name, **kwargs) -> None:
-        self.database_name = database_name
-        self.tables = {}
-        self.stmt = ""
-        self.params = []
-        self.con = self.connect(**kwargs)
-        self.sync()
+    def __init__(self, path: str, **kwargs):
+        self.con = sqlite3.connect(path, **kwargs)
+        logger.info("Connected to database: %s", path)
+        self.con.execute("PRAGMA foreign_keys = ON")
+        logger.info("Turned on foreign keys:Executed: PRAGMA foreign_keys = ON")
 
-    def __del__(self) -> None:
-        self.disconnect()
+    def __enter__(self) -> Self:
+        return self
 
-    def connect(self, **kwargs) -> sqlite3.Connection:
-        """This method is used to connect to the database"""
-        return sqlite3.connect(self.database_name, **kwargs)
-
-    def disconnect(self) -> None:
-        """This method is used to disconnect from the database"""
+    def close(self) -> None:
+        logger.info("Disconnected from database.")
         self.con.close()
 
-    def sync(self) -> None:
-        """Sync with database. This will add all the pre-existing tables to the self.tables,
-        which is pretty useless."""
-        tables_full = (
-            self.select("name", "sqlite_master")
-            .where("=", vals={"type": "table"})
-            .exec()
-        )
-        tables = tables_full.fetchall()
-        for t in tables:
-            td = (self.exec(f"PRAGMA table_info('{t[0]}')")).fetchall()
-            new_table_fields = {
-                d[1]: f"{d[2]} PRIMARY KEY"
-                if d[5] == 1
-                else d[2]
-                if d[3] == 0
-                else f"{d[2]} NOT NULL"
-                for d in td
-            }
-            new_table = Table(t[0], new_table_fields)
-            self.tables[t[0]] = new_table
-        return
+    def __exit__(self, *_):
+        self.close()
 
-    def schema(self) -> None:
-        print("Schema:")
-        for t in self.tables:
-            print(self.tables[t].name, self.tables[t].fields)
-        return
 
-    # NOTE: This function will execute without appending exec()
-    def create_table(self, table_name: str, columns: list = [], **kwargs: Any) -> Self:
-        """This method will create a table in the database"""
-        table = Table(table_name, kwargs)
-        stmt = []
-        stmt.append(f"CREATE TABLE IF NOT EXISTS {table_name}(")
-        for f in columns:
-            stmt.append(f)
-            stmt.append(",")
-        for f in kwargs:
-            stmt.append(f"{f} {kwargs[f]}")
-            stmt.append(",")
-        stmt.pop()
-        stmt.append(")")
-        self.__add_to_stmt(stmt)
-        self.exec(self.stmt)
-        self.tables[table_name] = table
+class Column:
+    """This is a helper class to manage columns"""
+
+    def __init__(
+        self,
+        sql_type: str,
+        pk: bool = False,
+        null: bool = True,
+        ai: bool = False,  # ai = autoincrement
+        unique: bool = False,
+        default: Any = None,
+    ):
+        self.sql_type = sql_type
+        self.pk = pk
+        self.null = null
+        self.autoincrement = ai
+        self.unique = unique
+        self.default = default
+
+    def to_sql(self, table_name: str) -> str:
+        """
+        This builds the sql syntax for adding a column
+        """
+        segs = [table_name, self.sql_type]  # segments of column statement
+        if self.pk:
+            segs.append("PRIMARY KEY")
+        if not self.null:
+            segs.append("NOT NULL")
+        if self.autoincrement:
+            segs.append("AUTOINCREMENT")
+        if self.unique:
+            segs.append("UNIQUE")
+        if self.default is not None:
+            if isinstance(self.default, str):
+                segs.append(f"DEFAULT '{self.default}'")
+            else:
+                segs.append(f"DEFAULT {self.default}")
+        return " ".join(segs)
+
+
+class C:
+    """This is a helper class to deal with (multiple) conditions"""
+
+    def __init__(self, col: str, op: str, val: Any):
+        self.col = col
+        self.op = op.upper()
+        self.val = val
+        self.connector = "AND"
+        self.children: list[C] = [self]
+
+    def __or__(self, other: "C") -> "C":
+        """
+        Gets called when `where(C(<condition>) | C(<condition>))`
+        It is equivalent to `where <condition> OR <condition>`
+        """
+        node = C.__new__(C)
+        node.children = [self, other]
+        node.connector = "OR"
+        return node
+
+    def __and__(self, other: "C") -> "C":
+        """
+        Gets called when `where(C(<condition>) & C(<condition>))`
+        It is equivalent to `where <condition> AND <condition>`
+        """
+        node = C.__new__(C)
+        node.children = [self, other]
+        node.connector = "AND"
+        return node
+
+    def __invert__(self) -> "C":
+        """This just turns AND|OR doncitions negative"""
+        self.op = "NOT " + self.op
         return self
 
-    # This is a poor implementation of this function. But will work for now
-    # NOTE: This function will execute without appending exec()
-    def create_index(self, index_name: str, col: str, unique=False) -> Self:
-        UNIQUE = "UNIQUE"
-        NOTUNIQUE = ""
-        # ex stmt:
-        # CREATE UNIQUE INDEX username ON users(username)
-        #                     ^-index     ^-table      ^-column
-        self.stmt += (
-            f"CREATE {UNIQUE if unique else NOTUNIQUE} INDEX {index_name} ON {col}"
-        )
-        self.exec()
+
+class Query:
+    """
+    This is the query builder.
+    The most important piece of this ORM
+    Has simplified functions to run Sqlite queries.
+    """
+
+    def __init__(self, table_name: str, con: sqlite3.Connection):
+        self._table_name = table_name
+        self._con = con
+        self._stmt = ""
+        self._params = []
+
+    def exec(self) -> sqlite3.Cursor:
+        """Executes query built by the builder."""
+        logger.debug("Executing: %s %s", self._stmt, self._params)
+        result = self._con.execute(self._stmt, self._params)
+        self._con.commit()
+        return result
+
+    def exec_raw(self, sql: str, sql_params: tuple | list = []) -> sqlite3.Cursor:
+        """Executes raw sql queries"""
+        logger.debug("EXECUTING: %s %s", sql, sql_params)
+        result = self._con.execute(sql, sql_params)
+        self._con.commit()
+        return result
+
+    def select(self, *columns: str) -> Self:
+        """
+        Selects from table.
+        Ex: `MyTable.query().select("col1", "col2").exec()`
+        will produce: `SELECT col1, col2 FROM mytable`
+        """
+        cols = ", ".join(columns)
+        self._stmt += f"SELECT {cols} FROM {self._table_name}"
         return self
 
-    def exec(
-        self, stmt: str = "", params: list[Any] | tuple[Any] = []
-    ) -> sqlite3.Cursor:
-        """This method is used to execute the built query"""
-        if len(stmt) > 0:
-            self.stmt = ""
-            self.params = []
-            print("Executing: ", stmt, params)
-            return self.con.execute(stmt, params)
-        stmt = self.stmt
-        params = self.params
-        self.stmt = ""
-        self.params = []
-        print("Executing: ", stmt, params)
-        cursor = self.con.execute(stmt, params)
-        self.con.commit()
-        return cursor
-
-    def insert(self, table_name: str, **kwargs: Any) -> Self:
-        """This method will insert values in the table"""
-        stmt = []
-        params = []
-        stmt.append(f'INSERT INTO "{table_name}" (')
-        for k in kwargs:
-            if k == "none":
-                continue
-            stmt.append(f'"{k}"')
-            stmt.append(",")
-        stmt.pop()
-        if kwargs.get("none"):
-            stmt.append(")")
-        else:
-            stmt.append(") VALUES (")
-            for k in kwargs:
-                stmt.append("?")
-                stmt.append(",")
-                params.append(kwargs[k])
-            stmt.pop()
-            stmt.append(")")
-        self.__add_to_stmt(stmt)
-        self.__add_to_params(params)
-        return self
-
-    def select(self, columns: list[Any] | str, table_name: str, distinc=False) -> Self:
-        """This method will return data from the database"""
-        stmt = []
-        stmt.append(f"SELECT {'DISTINCT' if distinc else ''}")
-        if isinstance(columns, str):
-            stmt.append(columns)
-        elif isinstance(columns, list):
-            for c in columns:
-                stmt.append(f'"{c}"')
-                stmt.append(",")
-            stmt.pop()
-        stmt.append(f'FROM "{table_name}"')
-        self.__add_to_stmt(stmt)
-        return self
-
-    def order_by(self, by: str | dict[Any, Any]) -> Self:
-        stmt = []
-        stmt.append("ORDER BY")
+    def order_by(self, by: str | dict) -> Self:
         if isinstance(by, str):
-            stmt.append(by)
+            self._stmt += f" ORDER BY {by}"
         else:
-            for b in by:
-                stmt.append(f"{b} {by[b]}")
-                stmt.append(",")
-            stmt.pop()
-        self.__add_to_stmt(stmt)
+            cols = ", ".join(f"{k} {v}" for k, v in by.items())
+            self._stmt += f" ORDER BY {cols}"
         return self
 
     def group_by(self, by: str) -> Self:
-        self.stmt += f' GROUP BY "{by}"'
+        self._stmt += f" GROUP BY {by} "
         return self
 
     def limit(self, limit: Any) -> Self:
-        self.stmt += f" LIMIT {limit}"
+        self._stmt += f" LIMIT {limit} "
         return self
 
-    def where(self, operators: str | list[Any], vals: str | dict[Any, Any]) -> Self:
-        """This method will add a where condition to the statement"""
-        self.stmt += " WHERE"
-        self.__condition_logic(operators, vals)
-        return self
-
-    def condition(
-        self, type_of: str, operators: str | list[Any], vals: str | dict[Any, Any]
-    ) -> Self:
-        """This method will add a specified type condition to the statement"""
-        self.stmt += f" {type_of}"
-        self.__condition_logic(operators, vals)
-        return self
-
-    def out(self) -> Self:
-        self.stmt += " )"
-        return self
-
-    def join(self, table_name: str, operators: str | list, on: dict) -> Self:
-        """This method is used to join tables"""
-        stmt = []
-        stmt.append(f'JOIN "{table_name}" ON')
-        i = 0
-        for o in on:
-            stmt.append(
-                f"{o} {operators if isinstance(operators, str) else operators[i]} {on[o]}"
-            )
-            i += 0
-        self.__add_to_stmt(stmt)
-        return self
-
-    def update(
-        self, table_name: str, operators: str | list, vals: dict, where: dict
-    ) -> Self:
-        """This method is used to update any values in a table
-        NOTE: Where clause is required, it is automatically appended."""
-        stmt = []
-        params = []
-        stmt.append(f'UPDATE "{table_name}" SET')
-        i = 0
-        for v in vals:
-            stmt.append(
-                f"{v} {operators if isinstance(operators, str) else operators[i]} ?"
-            )
-            stmt.append(",")
-            params.append(vals[v])
-            i += 0
-        stmt.pop()
-        self.__add_to_stmt(stmt)
-        self.__add_to_params(params)
-        self.where(operators, where)
-        return self
-
-    def delete(
-        self,
-        table_name: str,
-        operators: str | list,
-        vals: dict[Any, Any],
-    ) -> Self:
-        """This method will delete a row from the table"""
-        stmt = []
-        stmt.append(f"DELETE FROM {table_name}")
-        self.__add_to_stmt(stmt)
-        self.where(operators, vals)
-        return self
-
-    # NOTE: This function will execute without appending exec()
-    def drop(self, table_name: str) -> Self:
-        """This method will drop the table"""
-        self.exec(f"DROP TABLE {table_name}")
-        return self
-
-    """
-    Helper Functions:
-    """
-
-    def __add_to_stmt(self, pre_stmt: list) -> None:
-        if len(self.stmt) > 0:
-            self.stmt += " "
-        self.stmt += " ".join(pre_stmt)
-        return
-
-    def __add_to_params(self, params: list) -> None:
-        for p in params:
-            self.params.append(p)
-        return
-
-    def __condition_logic(
-        self, operators: str | list[Any], vals: str | dict[Any, Any]
-    ) -> None:
-        # employee_id BETWEEN 1 AND 10
-        stmt = []
-        params = []
-        if isinstance(vals, str):
-            if isinstance(operators, str):
-                if operators.upper() == "IN":
-                    stmt.append(f" {vals} IN (")
+    def insert(self, subquery: Query | None = None, **values) -> Self:  # noqa: F821 -- Shut up Ruff lsp!
+        """
+        Insert a value into the table.
+        Ex: `MyTable.query().insert(col1="val1", col2="val2").exec()`
+        will produce: `INSERT INTO mytable (col1, col2) VALUES (?, ?)`
+                      with parameters: ['val1', 'val2']
+        Or: `OtherTable.query().insert(MyTable.query().select("*")).exec()`
+        will produce: `INSERT INTO othertable SELECT * FROM mytable`
+        """
+        stmt = [f"INSERT INTO {self._table_name}"]
+        if subquery is not None:
+            stmt.append(subquery._stmt)
+            self._params.extend(subquery._params)
         else:
-            i = 0
-            for v in vals:
-                stmt.append(v)
-                stmt.append(operators if isinstance(operators, str) else operators[i])
-                stmt.append("?")
-                stmt.append("AND")
-                params.append(vals[v])
-                i += 0
-            stmt.pop()
-        self.__add_to_stmt(stmt)
-        self.__add_to_params(params)
-        return
+            cols = ", ".join(values.keys())
+            placeholders = ", ".join("?" * len(values))
+            stmt.append(f"({cols}) VALUES({placeholders})")
+            self._params.extend(values.values())
+        self._stmt += " ".join(stmt)
+        return self
+
+    def _build_condition(self, node: C) -> str:
+        """
+        This is the main logic behind condition processing
+        The `C` object produces a tree, this method will traverse that tree
+        recursively for each child and turn them into valid conditions
+        with AND/OR connectors
+        """
+        if len(node.children) == 1:
+            # special if clause for `IN` operators
+            if node.op == "IN":
+                if isinstance(node.val, Query):
+                    self._params.extend(node.val._params)
+                    return f"{node.col} IN ({node.val._stmt})"
+                else:
+                    placeholders = ", ".join("?" * len(node.val))
+                    self._params.extend(node.val)
+                    return f"{node.col} IN ({placeholders})"
+            self._params.append(node.val)
+            return f"{node.col} {node.op} ?"
+        segs = [self._build_condition(child) for child in node.children]
+        return f"({f' {node.connector} '.join(segs)})"
+
+    def where(self, condition: C) -> Self:
+        """
+        This for conditions. Conditions can be passed as `C` object instances.
+        Ex:
+            `MyTable.query().select("*").where(C("col1", "=", "val1")).exec()`
+
+        Multiple conditions:
+            Connect multiple conditions with `AND` (using `&` <- ampersand) and `OR` (using `|` <- pipe)
+            `MyTable.query().select("*").where(C("col1", "=", "val1") | C("col2", "=", "val2").exec()`
+
+        Any operator can be passed to the condition, ex:
+            `MyTable.query().select("*").where(C("col1", "LIKE", "%1")).exec()`
+
+        Conditions with a query value can also be passed in:
+            `OtherTable.query().select("*").where(C("col1", "IN", MyTable.query().select("col1"))).exec()`
+        """
+        self._stmt += f" WHERE {self._build_condition(condition)}"
+        return self
+
+    def update(self, **kwargs) -> Self:
+        """
+        This is similar to `insert` without the queries.
+        Ex: `MyTable.query().update(col1="val2").exec()`
+        """
+        cols = ", ".join(f"{k} = ?" for k in kwargs.keys())
+        self._params.extend(kwargs.values())
+        self._stmt += f"UPDATE {self._table_name} SET {cols}"
+        return self
+
+    def delete(self) -> Self:
+        self._stmt += f"DELETE FROM {self._table_name}"
+        return self
 
 
-class data_type:
-    INTEGER = "INTEGER"
-    REAL = "REAL"
-    FLOAT = "REAL"
-    TEXT = "TEXT"
-    BLOB = "BLOB"
-    JSON = "JSON"
-    BOOL = "BOOLEAN"
+class ModelMeta(type):
+    """
+    This is the metaclass for the table class.
+    This class initializes the table name, columns, etc. based on
+    the values defined in the class.
+    """
+
+    def __new__(mcs, name, bases, namespace):
+        cls = super().__new__(mcs, name, bases, namespace)
+        if cls.__name__ == "model":
+            return cls
+        cls._columns = {k: v for k, v in namespace.items() if isinstance(v, Column)}  # type: ignore -- more lsp bs
+        cls._table_name = name.lower()  # type: ignore
+        return cls
 
 
-# ID INTERGER PRIMARY KEY NOT NULL
-def col(name: str, data_type: str, pk: bool = False, null: bool = False) -> str:
-    return f"{name} {data_type} {'PRIMARY KEY' if pk else ''} {'NOT NULL' if not null else 'NULL'}"
+class table(metaclass=ModelMeta):
+    """
+    This is our main class that implements the Sqlite table related functionalities
+    Usage:
+        - Define a class that inherits from the `table` class.
+          `class MyTable(table):`
+        - In that class define the columns like:
+          `id = table.Int(pk=True)`
+          `name = table.Text(null=False)`
+          `user_id = table.Float(null=False, unique=True)`
+        - Call method `create` to create table and
+          `destroy` (will rename later) to drop it
+    """
+
+    # NOTE: Before creating a table makesure you are connected to a database.
+    # After connecting call `table.use()` and pass the Database object as an argument.
+
+    _db: Database | None = None
+    _table_name: str
+    _columns: dict[Any, Any]
+    _no_database_connection_error = "No database connected.\nConnect to a database by initializing an instance of Database class\nand call the `table.use()` method and pass that instance."
+
+    # columns:
+    Blob = lambda **kw: Column("BLOB", **kw)  # noqa: E731 -- Shut up Ruff lsp
+    Bool = lambda **kw: Column("BOOLEAN", **kw)  # noqa: E731
+    Float = lambda **kw: Column("REAL", **kw)  # noqa: E731
+    Int = lambda **kw: Column("INTEGER", **kw)  # noqa: E731
+    Json = lambda **kw: Column("JSON", **kw)  # noqa: E731
+    Text = lambda **kw: Column("TEXT", **kw)  # noqa: E731
+
+    @staticmethod
+    def ForeignKey(reference_table: type, reference_col: str = "id") -> Column:
+        reference_col_type = reference_table._columns[reference_col].sql_type
+        return Column(
+            f"{reference_col_type} REFERENCES {reference_table._table_name}({reference_col})"
+        )
+
+    @classmethod
+    def use(cls, db: Database):
+        # Makes use of the database passed in
+        cls._db = db
+
+    @classmethod
+    def create(cls) -> None:
+        """Creates the table."""
+        if cls._db is None:
+            raise RuntimeError(cls._no_database_connection_error)
+        cols = ", ".join(c.to_sql(n) for n, c in cls._columns.items())
+        sql = f"CREATE TABLE IF NOT EXISTS {cls._table_name}({cols})"
+        cls._db.con.execute(sql)
+        cls._db.con.commit()
+        logger.info("Table %s created.", cls._table_name)
+
+    @classmethod
+    def destroy(cls) -> None:
+        """Drops the table."""
+        if cls._db is None:
+            raise RuntimeError(cls._no_database_connection_error)
+        sql = f"DROP TABLE IF EXISTS {cls._table_name}"
+        cls._db.con.execute(sql)
+        cls._db.con.commit()
+        logger.info("Table %s dropped.", cls._table_name)
+
+    @classmethod
+    def query(cls) -> Query:
+        """
+        Returns a query builder.
+        """
+        if cls._db is None:
+            raise RuntimeError(cls._no_database_connection_error)
+        return Query(cls._table_name, cls._db.con)
