@@ -1,0 +1,20 @@
+[project]
+name = "plibsqlite"
+version = "0.1.0"
+description = "A lightweight ORM-style sqlite3 wrapper"
+readme = "README.md"
+authors = [
+    { name = "pecific007", email = "pecific2007@gmail.com" }
+]
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["uv_build>=0.11.28,<0.12.0"]
+build-backend = "uv_build"

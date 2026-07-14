@@ -2,4 +2,3 @@
 *.sqlite
 *.sqlite3
 __pycache__
-try_out/

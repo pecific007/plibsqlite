@@ -103,6 +103,7 @@ class C:
         self.col = col
         self.op = op.upper()
         self.val = val
+        self.negated = False
         self.connector = "AND"
         self.children: list[C] = [self]
 
@@ -114,6 +115,7 @@ class C:
         node = C.__new__(C)
         node.children = [self, other]
         node.connector = "OR"
+        node.negated = False
         return node
 
     def __and__(self, other: "C") -> "C":
@@ -124,11 +126,12 @@ class C:
         node = C.__new__(C)
         node.children = [self, other]
         node.connector = "AND"
+        node.negated = False
         return node
 
     def __invert__(self) -> "C":
         """This just turns AND|OR doncitions negative"""
-        self.op = "NOT " + self.op
+        self.negated = True
         return self
 
 
@@ -224,9 +227,11 @@ class Query:
                     self._params.extend(node.val)
                     return f"{node.col} IN ({placeholders})"
             self._params.append(node.val)
-            return f"{node.col} {node.op} ?"
+            condition = f"{node.col} {node.op} ?"
+            return f"NOT ({condition})" if node.negated else condition
         segs = [self._build_condition(child) for child in node.children]
-        return f"({f' {node.connector} '.join(segs)})"
+        joined = f"({f' {node.connector} '.join(segs)})"
+        return f"NOT ({joined})" if node.negated else joined
 
     def where(self, condition: C) -> Self:
         """
@@ -307,6 +312,7 @@ class table(metaclass=ModelMeta):
     Int = lambda **kw: Column("INTEGER", **kw)  # noqa: E731
     Json = lambda **kw: Column("JSON", **kw)  # noqa: E731
     Text = lambda **kw: Column("TEXT", **kw)  # noqa: E731
+    Numeric = lambda **kw: Column("NUMERIC", **kw)  # noqa: E731
 
     @staticmethod
     def ForeignKey(reference_table: type, reference_col: str = "id") -> Column:
