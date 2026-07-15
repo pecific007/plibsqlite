@@ -1,5 +1,8 @@
 # Plibsqlite
 
+[![CI](https://github.com/<owner>/plibsqlite/actions/workflows/test.yaml/badge.svg)](https://github.com/<owner>/plibsqlite/actions/workflows/test.yaml)
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
+
 - Plibsqlite is a simple [ORM](https://en.wikipedia.org/wiki/Object%E2%80%93relational_mapping) (Object Relational Mapping) API that is based on python's sqlite3 library
 - This can perform basic C.U.R.D with some convenient API.
 - It is possible to make some advance statements.
