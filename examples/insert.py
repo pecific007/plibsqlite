@@ -1,5 +1,5 @@
 from tables import User, UserBackup
-from helper import setup, debug, fill_table_user
+from helper import setup, debug
 
 debug()
 
@@ -7,8 +7,11 @@ debug()
 @setup
 def main():
     print("Inserting users in User table")
-
-    fill_table_user()
+    User.query().insert(username="alice", email="alice@gmail.com").exec()
+    User.query().insert(username="bob", email="bob98@proton.me").exec()
+    User.query().insert(username="charlie").exec()
+    User.query().insert(username="david", email="dav1d@yahoo.com").exec()
+    User.query().insert(username="ellen", email="ellen@gmail.com").exec()
 
     rows = User.query().select("*").exec()
     print("User table:", rows.fetchall(), "\n")
