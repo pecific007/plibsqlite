@@ -3,7 +3,7 @@
 # test_query_builder.py
 import sqlite3
 import pytest
-from plibsqlite import C
+from plibsqlite import C, Col
 
 
 # --- CREATE / DESTROY ---
@@ -275,12 +275,6 @@ def test_group_by(db, UserModel, PostModel):
 
 
 # --- UPDATE ---
-# NOTE: `Query.update()` currently has a bug:
-#   self._params.extend(", ".join(kwargs.values()))
-# This joins all values into a single string and extends `_params`
-# character-by-character instead of adding the actual values. The test
-# below is marked xfail until that's fixed to:
-#   self._params.extend(kwargs.values())
 
 
 def test_update_single_field(db, UserModel):
@@ -433,3 +427,18 @@ def test_invert_precedence_vs_and(db, UserModel):
         .fetchall()
     )
     assert rows == [("bob",)]
+
+
+def test_join_tables(db, UserModel, PostModel):
+    UserModel.query().insert(username="alice", password="pass1").exec()
+
+    PostModel.query().insert(title="Hello", body="World!", user_id=1).exec()
+
+    rows = (
+        UserModel.query()
+        .select("username", "title")
+        .join(PostModel, C("User.id", "=", Col("Post.user_id")))
+        .exec()
+        .fetchall()
+    )
+    assert rows == [("alice", "Hello")]

@@ -96,6 +96,11 @@ class Column:
         return " ".join(segs)
 
 
+class Col:
+    def __init__(self, name: str):
+        self.name = name
+
+
 class C:
     """This is a helper class to deal with (multiple) conditions"""
 
@@ -218,17 +223,25 @@ class Query:
         """
         if len(node.children) == 1:
             # special if clause for `IN` operators
+            # if operator is "IN"
             if node.op == "IN":
+                # If a query is passed as value
                 if isinstance(node.val, Query):
                     self._params.extend(node.val._params)
                     return f"{node.col} IN ({node.val._stmt})"
                 else:
+                    # if any other value is passed as value
                     placeholders = ", ".join("?" * len(node.val))
                     self._params.extend(node.val)
                     return f"{node.col} IN ({placeholders})"
+            # For the join queries
+            if isinstance(node.val, Col):
+                return f"{node.col} {node.op} {node.val.name}"
+            # for olny one condition
             self._params.append(node.val)
             condition = f"{node.col} {node.op} ?"
             return f"NOT ({condition})" if node.negated else condition
+        # for more than one conditions.
         segs = [self._build_condition(child) for child in node.children]
         joined = f"({f' {node.connector} '.join(segs)})"
         return f"NOT ({joined})" if node.negated else joined
@@ -262,7 +275,23 @@ class Query:
         self._stmt += f"UPDATE {self._table_name} SET {cols}"
         return self
 
+    def join(self, reference_table: type, on: C, how: str = "INNER") -> Self:
+        """
+        reference_talble is the table to join with
+        on: is a C object. Ex: `C("MyTable.id", "=", Col("OtherTable.id"))`
+        how: is how the join happens. INNER, OUTER, etc.
+        Ex: `MyTable.query()
+            .select("*")
+            .join(OtherTable, C("MyTable.id", "=", Col("OtherTable.id")), "OUTER").exec()`
+        """
+
+        self._stmt += (
+            f" {how} JOIN {reference_table._table_name} ON {self._build_condition(on)}"
+        )
+        return self
+
     def delete(self) -> Self:
+        """Deleting a column from table. append `.where()` to specify what to delete"""
         self._stmt += f"DELETE FROM {self._table_name}"
         return self
 
@@ -279,7 +308,7 @@ class ModelMeta(type):
         if cls.__name__ == "model":
             return cls
         cls._columns = {k: v for k, v in namespace.items() if isinstance(v, Column)}  # type: ignore -- more lsp bs
-        cls._table_name = name.lower()  # type: ignore
+        cls._table_name = name  # type: ignore
         return cls
 
 
