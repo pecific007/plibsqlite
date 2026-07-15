@@ -285,6 +285,21 @@ class Query:
             .join(OtherTable, C("MyTable.id", "=", Col("OtherTable.id")), "OUTER").exec()`
         """
 
+        _VALID_JOINS = {
+            "INNER",
+            "LEFT",
+            "LEFT OUTER",
+            "RIGHT",
+            "RIGHT OUTER",
+            "FULL",
+            "FULL OUTER",
+            "CROSS",
+        }
+        how = how.upper()
+        if how not in _VALID_JOINS:
+            raise ValueError(
+                f"Invalid join type {how!r}. Must be one of: {_VALID_JOINS}"
+            )
         self._stmt += (
             f" {how} JOIN {reference_table._table_name} ON {self._build_condition(on)}"
         )

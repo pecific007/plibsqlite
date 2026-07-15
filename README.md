@@ -3,7 +3,8 @@
 [![CI](https://github.com/pecific007/plibsqlite/actions/workflows/test.yaml/badge.svg)](https://github.com/pecific007/plibsqlite/actions/workflows/test.yaml)
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 
-- Plibsqlite is a simple [ORM](https://en.wikipedia.org/wiki/Object%E2%80%93relational_mapping) (Object Relational Mapping) API that is based on python's sqlite3 library
+- Plibsqlite is a simple [ORM](https://en.wikipedia.org/wiki/Object%E2%80%93relational_mapping) (Object Relational Mapping) style API for SQLite
+- It is a wrapper of python's sqlite3 library
 - This can perform basic C.U.R.D with some convenient API.
 - It is possible to make some advance statements.
 - I made this to use this on my small scale projects.
@@ -12,6 +13,7 @@
 ## Example
 
 ``` python
+# users.py
 from plibsqlite import Database, table, C
 
 # Connect to the database
@@ -43,6 +45,7 @@ User.destroy()
 
 > Output:
 > ```
+> $ uv run users.py
 > [(1, 'First', 'FirstPassword', 1)]
 > ```
 
