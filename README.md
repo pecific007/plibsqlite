@@ -49,3 +49,5 @@ User.destroy()
 > [(1, 'First', 'FirstPassword', 1)]
 > ```
 
+### Demo:
+A demo for plibsqlite: (Phonebook)[https://github.com/pecific007/phonebook]
