@@ -50,4 +50,4 @@ User.destroy()
 > ```
 
 ### Demo:
-A demo for plibsqlite: (Phonebook)[https://github.com/pecific007/phonebook]
+A demo for plibsqlite: [Phonebook](https://github.com/pecific007/phonebook)
