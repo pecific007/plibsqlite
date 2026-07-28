@@ -167,17 +167,27 @@ class Query:
         self._con.commit()
         return result
 
-    def select(self, *columns: str) -> Self:
+    def select(self, *columns: str, distinct: bool = False) -> Self:
         """
         Selects from table.
         Ex: `MyTable.query().select("col1", "col2").exec()`
-        will produce: `SELECT col1, col2 FROM mytable`
+        will produce: `SELECT col1, col2 FROM MyTable`
         """
         cols = ", ".join(columns)
-        self._stmt += f"SELECT {cols} FROM {self._table_name}"
+        self._stmt += (
+            f"SELECT{' DISTINCT' if distinct else ''} {cols} FROM {self._table_name}"
+        )
         return self
 
     def order_by(self, by: str | dict) -> Self:
+        """
+        Adds `ORDER BY` to the statement.
+        Ex: `MyTable.query().select("col1", "col2").order_by("col1").exec()`
+        will produce: `SELECT col1, col2 FROM MyTable ORDER BY col1`
+
+        Or: `MyTable.query().select("col1", "col2").order_by({"col1":"DESC"}).exec()`
+        will produce: `SELECT col1, col2 FROM MyTable ORDER BY col1 DESC`
+        """
         if isinstance(by, str):
             self._stmt += f" ORDER BY {by}"
         else:
@@ -186,10 +196,29 @@ class Query:
         return self
 
     def group_by(self, by: str) -> Self:
+        """
+        Adds `GROUP BY` to the statement.
+        Ex: `MyTable.query().select("col1").group_by("col2").exec()`
+        will produce: `SELECT col1 FROM MyTable GROUP BY col2`
+        """
         self._stmt += f" GROUP BY {by} "
         return self
 
+    def having(self, condition: C) -> Self:
+        """
+        This method is primarily meant to be used *after* group_by
+        Ex: `MyTable.query().select("col1").group_by("col2").having(C("COUNT(*)", "<", 100)).exec()`
+        will produce: `SELECT col1 FROM MyTable GROUP BY col2 HAVING COUNT(*) < 100`
+        """
+        self._stmt += f" HAVING {self._build_condition(condition)}"
+        return self
+
     def limit(self, limit: Any) -> Self:
+        """
+        Adds `LIMIT` to the statement
+        Ex: `MyTable.query().select("col1").limit(50).exec()`
+        will produce: `SELECT col1 FROM MyTable LIMIT 50`
+        """
         self._stmt += f" LIMIT {limit} "
         return self
 
@@ -197,10 +226,10 @@ class Query:
         """
         Insert a value into the table.
         Ex: `MyTable.query().insert(col1="val1", col2="val2").exec()`
-        will produce: `INSERT INTO mytable (col1, col2) VALUES (?, ?)`
+        will produce: `INSERT INTO MyTable (col1, col2) VALUES (?, ?)`
                       with parameters: ['val1', 'val2']
         Or: `OtherTable.query().insert(MyTable.query().select("*")).exec()`
-        will produce: `INSERT INTO othertable SELECT * FROM mytable`
+        will produce: `INSERT INTO othertable SELECT * FROM MyTable`
         """
         stmt = [f"INSERT INTO {self._table_name}"]
         if subquery is not None:
