@@ -467,3 +467,80 @@ def test_join_left_includes_unmatched_rows(db, UserModel, PostModel):
     )
     assert ("alice", "Hello") in rows
     assert ("bob", None) in rows
+
+
+# --- SELECT DISTINCT ---
+
+
+def test_select_distinct(db, UserModel, PostModel):
+    UserModel.query().insert(username="alice", password="pass1").exec()
+    UserModel.query().insert(username="bob", password="pass2").exec()
+    PostModel.query().insert(title="A", body="", user_id=1).exec()
+    PostModel.query().insert(title="B", body="", user_id=1).exec()
+    PostModel.query().insert(title="C", body="", user_id=2).exec()
+
+    rows = PostModel.query().select("user_id", distinct=True).exec().fetchall()
+    assert set(rows) == {(1,), (2,)}
+
+
+def test_select_without_distincts_has_duplicates(db, UserModel, PostModel):
+    UserModel.query().insert(username="alice", password="p1").exec()
+    PostModel.query().insert(title="A", body="", user_id=1).exec()
+    PostModel.query().insert(title="B", body="", user_id=1).exec()
+
+    rows = PostModel.query().select("user_id").exec().fetchall()
+    assert rows == [(1,), (1,)]
+
+
+# --- HAVING ---
+
+
+def test_having_filters_grouped_results(db, UserModel, PostModel):
+    UserModel.query().insert(username="alice", password="pass1").exec()
+    UserModel.query().insert(username="bob", password="pass2").exec()
+    PostModel.query().insert(title="A1", body="", user_id=1).exec()
+    PostModel.query().insert(title="A2", body="", user_id=1).exec()
+    PostModel.query().insert(title="B", body="", user_id=2).exec()
+
+    rows = (
+        PostModel.query()
+        .select("user_id", "COUNT(*)")
+        .group_by("user_id")
+        .having(C("COUNT(*)", ">", 1))
+        .exec()
+        .fetchall()
+    )
+
+    assert rows == [(1, 2)]
+
+
+def test_having_no_match_returns_empty(db, UserModel, PostModel):
+    UserModel.query().insert(username="alice", password="pass1").exec()
+    PostModel.query().insert(title="A1", body="", user_id=1).exec()
+
+    rows = (
+        PostModel.query()
+        .select("user_id", "COUNT(*)")
+        .group_by("user_id")
+        .having(C("COUNT(*)", ">", 5))
+        .exec()
+        .fetchall()
+    )
+
+    assert rows == []
+
+
+def test_having_before_group_by_produces_invalid_sql(db, UserModel, PostModel):
+    """
+    Documents required call order: .having() must come after .group_by(),
+    since Query builds SQL via plain string concatenation with no
+    clause reordering.
+    """
+    with pytest.raises(sqlite3.OperationalError):
+        (
+            PostModel.query()
+            .select("user_id", "COUNT(*)")
+            .having(C("COUNT(*)", ">", 1))
+            .group_by("user_id")
+            .exec()
+        )
