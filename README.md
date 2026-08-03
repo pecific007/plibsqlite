@@ -49,5 +49,11 @@ User.destroy()
 > [(1, 'First', 'FirstPassword', 1)]
 > ```
 
+### Order:
+Since the the query builder is just a string concactinator, the order in which the methods are called matters. Below is a simple map of order:
+```
+select -> join -> where -> group_by -> having -> order_by -> limit
+```
+
 ### Demo:
 A demo for plibsqlite: [Phonebook](https://github.com/pecific007/phonebook)

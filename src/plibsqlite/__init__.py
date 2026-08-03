@@ -32,6 +32,7 @@ LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."""
 
+# TODO:------------------------------ Split it into multiple modules. ------------------------------
 
 logger = logging.getLogger(__name__)
 
@@ -326,9 +327,7 @@ class Query:
         }
         how = how.upper()
         if how not in _VALID_JOINS:
-            raise ValueError(
-                f"Invalid join type {how!r}. Must be one of: {_VALID_JOINS}"
-            )
+            raise ValueError(f"Invalid join type {how}. Must be one of: {_VALID_JOINS}")
         self._stmt += (
             f" {how} JOIN {reference_table._table_name} ON {self._build_condition(on)}"
         )
@@ -428,3 +427,58 @@ class table(metaclass=ModelMeta):
         if cls._db is None:
             raise RuntimeError(cls._no_database_connection_error)
         return Query(cls._table_name, cls._db.con)
+
+
+# ------------------------------:[ Functions (Optional) ]:------------------------------ #
+
+# NOTE: Find a better way of including this
+# something like: `from plibsqlite.funcs import *`
+"""
+Adds function to the satement
+Ex: `MyTable.query().select(COUNT("*")).exec()`
+will produce: `SELECT COUNT(*) FROM MyTable`
+"""
+
+
+def COUNT(column: str) -> str:
+    return f"COUNT({column})"
+
+
+def AVG(column: str) -> str:
+    return f"AVG({column})"
+
+
+def SUM(column: str) -> str:
+    return f"SUM({column})"
+
+
+def MAX(*args: Any) -> str:
+    return f"MAX({', '.join(map(str, args))})"
+
+
+def MIN(*args: Any) -> str:
+    return f"MIN({', '.join(map(str, args))})"
+
+
+def FORMAT(*args: str) -> str:
+    return f"FORMAT({', '.join(args)})"
+
+
+def CHAR(*args: int) -> str:
+    return f"CHAR({', '.join(map(str, args))})"
+
+
+def INSTR(str1: str, str2: str) -> str:
+    return f"INSTR({str1}, {str2})"
+
+
+def LENGTH(x: str) -> str:
+    return f"LENGTH({x})"
+
+
+def GLOB(*args: str) -> str:
+    return f"GLOB({', '.join(args)})"
+
+
+def HEX(x: Any) -> str:
+    return f"GLOB({', '.join(map(str, x))})"
