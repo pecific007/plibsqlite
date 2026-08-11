@@ -10,6 +10,11 @@
 - I made this to use this on my small scale projects.
 - A lot of it's design is inspired by [Django](https://github.com/django/django)'s ORM.
 
+> [!CAUTION]
+> Plibsqlie is vulnerable to sql injection as of now.  
+> I am currently working to rememdy that.  
+> (Getting SQL injected in 2026 🥀)
+
 ## Example
 
 ``` python
