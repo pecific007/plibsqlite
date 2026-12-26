@@ -79,12 +79,6 @@ class Col:
 
 
 class Table:
-    _db: Database | None = None
-    _name: str
-
-    def __init__(self) -> None:
-        self._name = self.__class__.__name__
-
     @classmethod
     def use(cls, name: str, **kwargs) -> None:
         cls._db = Database(name, **kwargs)
@@ -110,4 +104,14 @@ class Table:
         cls._db._con.execute(stmt)
         cls._db._con.commit()
         logger.info("Created Table: %s", _name)
+
+    @classmethod
+    def drop(cls) -> None:
+        if not cls._db:
+            raise sqlite3.DatabaseError(
+                "use `Table.use('mydb') to connect to the database"
+            )
+        stmt = f"DROP TABLE IF EXISTS {cls.__name__}"
+        cls._db._con.execute(stmt)
+        cls._db._con.commit()
         return None
