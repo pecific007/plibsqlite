@@ -76,3 +76,38 @@ class Col:
     Json = lambda **kw: Col("JSON", **kw)  # noqa: E731
     Text = lambda **kw: Col("TEXT", **kw)  # noqa: E731
     Numeric = lambda **kw: Col("NUMERIC", **kw)  # noqa: E731
+
+
+class Table:
+    _db: Database | None = None
+    _name: str
+
+    def __init__(self) -> None:
+        self._name = self.__class__.__name__
+
+    @classmethod
+    def use(cls, name: str, **kwargs) -> None:
+        cls._db = Database(name, **kwargs)
+        return None
+
+    @classmethod
+    def table(cls) -> None:
+        if not cls._db:
+            raise sqlite3.DatabaseError(
+                "use `Table.use('mydb')` to connect to the database"
+            )
+        _name = cls.__name__.lower()
+        part = ["CREATE TABLE IF NOT EXISTS", _name, "("]
+        cols = cls.__dict__
+        for k, v in cols.items():
+            if isinstance(v, Col):
+                part.append(v.to_sql(k))
+                part.append(",")
+        part.pop()
+        part.append(")")
+        stmt = " ".join(part)
+        print(stmt)
+        cls._db._con.execute(stmt)
+        cls._db._con.commit()
+        logger.info("Created Table: %s", _name)
+        return None
