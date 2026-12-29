@@ -1,8 +1,11 @@
+from enum import Enum
 import sqlite3
 import logging
 from typing import Self, Any
 
-# ------------------------------------------------------------------#
+# ----------------------------------------------------------------- #
+# ----------- https://www.asciiart.eu/text-to-ascii-art ----------- #
+# ----------------------------------------------------------------- #
 #  88""Yb 88     88 88""Yb .dP"Y8  dP"Yb  88     88 888888 888888   #
 #  88__dP 88     88 88__dP `Ybo." dP   Yb 88     88   88   88__     #
 #  88"""  88  .o 88 88""Yb o.`Y8b Yb b dP 88  .o 88   88   88""     #
@@ -28,7 +31,7 @@ class Database:
     def __enter__(self) -> Self:
         return self
 
-    def __exit__(self) -> None:
+    def __exit__(self, *_) -> None:
         self.close()
         return
 
@@ -78,11 +81,97 @@ class Col:
     Numeric = lambda **kw: Col("NUMERIC", **kw)  # noqa: E731
 
 
+class Statement(Enum):
+    CREATE = "CREATE"
+    DELETE = "DELETE"
+    UPDATE = "UPDATE"
+    SELECT = "SELECT"
+    INSERT = "INSERT"
+
+
+class Query:
+    def __init__(self, table: type, db: Database) -> None:
+        self.table = table
+        self.stmt = ""
+        self.params = []
+        self.db = db
+        return
+
+    def validate(self) -> bool:
+        # More stuff TBD
+        return False
+
+    def run(self) -> sqlite3.Cursor:
+        if not self.stmt:
+            raise sqlite3.ProgrammingError("Statement cannot be empty")
+        cur = self.db._con.execute(self.stmt, self.params)
+        logger.info("Executed: %s, params: %s", self.stmt, self.params)
+        self.db._con.commit()
+        return cur
+
+    def json(self) -> list[dict[str, Any]]:
+        self.db._con.row_factory = sqlite3.Row
+        cur = self.run().fetchall()
+        jd = [dict(row) for row in cur]
+        self.db._con.row_factory = None
+        return jd
+
+    def raw(self, stmt: str, params: list[Any] = []) -> sqlite3.Cursor:
+        if not stmt:
+            raise sqlite3.ProgrammingError("Statement cannot be empty")
+        cur = self.db._con.execute(stmt, params)
+        logger.info("Executed: %s, params: %s", stmt, params)
+        self.db._con.commit()
+        return cur
+
+    def select(self, what: tuple[str, ...]) -> Self:
+        """
+        User.select("*") => SELECT * FROM user
+        User.select("id", "name", "age") => SELECT id, name, age FROM user
+        """
+        self.s_type = Statement.SELECT
+        parts = [self.s_type.name, ", ".join(what), "FROM", self.table.__name__.lower()]
+        self.stmt = " ".join(parts)
+        logger.info("Select statement: %s", self.stmt)
+        return self
+
+    def insert(self, **kwargs) -> Self:
+        """
+        User.insert(name="Pecific007", age=100) => INSERT INTO user(name, age) VALUES("Pecific007", 100)
+        """
+        if not kwargs:
+            raise sqlite3.ProgrammingError("No data passed to the function to insert")
+        self.s_type = Statement.INSERT
+        parts = [self.s_type.name, "INTO", self.table.__name__.lower()]
+        keys = []
+        vals = []
+        for k, v in kwargs.items():
+            if k not in self.table.__dict__.keys():
+                raise sqlite3.ProgrammingError("Invalid column name")
+            keys.append(k)
+            if isinstance(v, str):
+                vals.append(f"'{v}'")
+            else:
+                vals.append(v)
+        keys = "(" + ", ".join(keys) + ")"
+        vals = "VALUES(" + ", ".join(vals) + ")"
+        parts.append(keys)
+        parts.append(vals)
+
+        self.stmt = " ".join(parts)
+
+        logger.info("Insert statement: %s", self.stmt)
+        return self
+
+
 class Table:
     @classmethod
-    def use(cls, name: str, **kwargs) -> None:
-        cls._db = Database(name, **kwargs)
-        return None
+    def use(cls, db: str | Database, **kwargs) -> None:
+        if isinstance(db, Database):
+            cls._db = db
+        else:
+            cls._db = Database(db, **kwargs)
+        return
 
     @classmethod
     def table(cls) -> None:
@@ -115,3 +204,25 @@ class Table:
         cls._db._con.execute(stmt)
         cls._db._con.commit()
         return None
+
+    @classmethod
+    def select(cls, *args: str) -> Query:
+        """
+        User.select("*")
+        """
+        q = Query(cls, cls._db)
+        return q.select(args)
+
+    @classmethod
+    def insert(cls, **kwargs) -> Query:
+        q = Query(cls, cls._db)
+        return q.insert(**kwargs)
+
+    @classmethod
+    def raw(cls, stmt: str, params: list[Any] = []) -> sqlite3.Cursor:
+        if not stmt:
+            raise sqlite3.OperationalError("Statement cannot be empty")
+        cur = cls._db._con.execute(stmt, params)
+        logger.info("Executed: %s, params: %s", stmt, params)
+        cls._db._con.commit()
+        return cur
