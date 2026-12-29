@@ -90,6 +90,12 @@ class Statement(Enum):
 
 
 class Query:
+    """
+    This class is responsible for building the statement.
+    It's instances implicitly are created.
+    The methods for statements (INSERT, SELECT, UPDATE, etc.) are implicitly called by similar methods in the `Table` class
+    """
+
     def __init__(self, table: type, db: Database) -> None:
         self.table = table
         self.stmt = ""
@@ -102,6 +108,12 @@ class Query:
         return False
 
     def run(self) -> sqlite3.Cursor:
+        """
+        This method runs the built statement and commits immediately
+        Ex:
+        User.select("*").run()
+        User.insert(name="Pecific007", password="abc").run()
+        """
         if not self.stmt:
             raise sqlite3.ProgrammingError("Statement cannot be empty")
         cur = self.db._con.execute(self.stmt, self.params)
@@ -109,7 +121,11 @@ class Query:
         self.db._con.commit()
         return cur
 
-    def json(self) -> list[dict[str, Any]]:
+    def dict(self) -> list[dict[str, Any]]:
+        """
+        This method returns python a list of python dictionaries that contains the column name as the key and the record as the value.
+        That can easily be turned into json using python's json module.
+        """
         self.db._con.row_factory = sqlite3.Row
         cur = self.run().fetchall()
         jd = [dict(row) for row in cur]
@@ -125,20 +141,13 @@ class Query:
         return cur
 
     def select(self, what: tuple[str, ...]) -> Self:
-        """
-        User.select("*") => SELECT * FROM user
-        User.select("id", "name", "age") => SELECT id, name, age FROM user
-        """
         self.s_type = Statement.SELECT
         parts = [self.s_type.name, ", ".join(what), "FROM", self.table.__name__.lower()]
         self.stmt = " ".join(parts)
         logger.info("Select statement: %s", self.stmt)
         return self
 
-    def insert(self, **kwargs) -> Self:
-        """
-        User.insert(name="Pecific007", age=100) => INSERT INTO user(name, age) VALUES("Pecific007", 100)
-        """
+    def insert(self, **kwargs: Any) -> Self:
         if not kwargs:
             raise sqlite3.ProgrammingError("No data passed to the function to insert")
         self.s_type = Statement.INSERT
@@ -165,8 +174,31 @@ class Query:
 
 
 class Table:
+    """
+    This class is the main class that user will be interacting with.
+    It is inherited by a class that defines the schema for a table.
+    The user can connect with the database and perform statements on the database using the methods provided by this class.
+    Ex:
+    ```python
+    class User(Table):
+        id = Col.Int(pk=True)
+        name = Col.Text(unique=True, null=False)
+        password = Col.Text(null=True)
+    ```
+    """
+
     @classmethod
     def use(cls, db: str | Database, **kwargs) -> None:
+        """
+        This method will connect to the database
+        You only need to set this once during the program.
+        Either provide the name of the database or create a `Database` object and pass that in as `db`.
+        Ex:
+        ```python
+        Table.use("data.db")
+        Table.use(Database(":memory:"))
+        ```
+        """
         if isinstance(db, Database):
             cls._db = db
         else:
@@ -175,6 +207,10 @@ class Table:
 
     @classmethod
     def table(cls) -> None:
+        """
+        This method is used to create a table.
+        It will create a table only if it doesn't already exist.
+        """
         if not cls._db:
             raise sqlite3.DatabaseError(
                 "use `Table.use('mydb')` to connect to the database"
@@ -196,6 +232,10 @@ class Table:
 
     @classmethod
     def drop(cls) -> None:
+        """
+        This method is used to `DROP` a table.
+        Be careful with using destructive methods like drop, update, alter and delete.
+        """
         if not cls._db:
             raise sqlite3.DatabaseError(
                 "use `Table.use('mydb') to connect to the database"
@@ -208,21 +248,35 @@ class Table:
     @classmethod
     def select(cls, *args: str) -> Query:
         """
-        User.select("*")
+        This method is used to create `SELECT` statements
+        Ex:
+        ```python
+        User.select("*")                 == "SELECT * FROM user"
+        User.select("id", "name", "age") == "SELECT id, name, age FROM user"
+        ```
         """
-        q = Query(cls, cls._db)
-        return q.select(args)
+        return Query(cls, cls._db).select(args)
 
     @classmethod
-    def insert(cls, **kwargs) -> Query:
-        q = Query(cls, cls._db)
-        return q.insert(**kwargs)
+    def insert(cls, **kwargs: Any) -> Query:
+        """
+        This method is used to create `INSERT` statements
+        Ex:
+        ```python
+        User.insert(name="Pecific007", age=100) == "INSERT INTO user(name, age) VALUES('Pecific007', 100)"
+        ```
+        """
+        return Query(cls, cls._db).insert(**kwargs)
 
     @classmethod
     def raw(cls, stmt: str, params: list[Any] = []) -> sqlite3.Cursor:
-        if not stmt:
-            raise sqlite3.OperationalError("Statement cannot be empty")
-        cur = cls._db._con.execute(stmt, params)
-        logger.info("Executed: %s, params: %s", stmt, params)
-        cls._db._con.commit()
-        return cur
+        """
+        This method is used to run raw queries on the table.
+        Pass the statement as the first argument and the parameters (if needed) as the second argument
+        Ex:
+        ```python
+        User.raw("SELECT * FROM user")
+        User.raw("DELETE FROM user WHERE name = ?", ["Pecific007"])
+        ```
+        """
+        return Query(cls, cls._db).raw(stmt, params)
